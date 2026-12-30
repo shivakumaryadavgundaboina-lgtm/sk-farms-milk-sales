@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "202318587834",
+    "project_id": "sk-farms-milk-sales",
+    "storage_bucket": "sk-farms-milk-sales.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:202318587834:android:ad52db0598baddcb575f83",
+        "android_client_info": {
+          "package_name": "com.skfarms.milksales"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDQnV29oJFw5fjsuEvR2O9SdssYj19hiLQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
