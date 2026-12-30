@@ -1,6 +1,19 @@
 plugins {
     id 'com.android.application'
 }
+
+android {
+    namespace 'com.skfarms.milksales'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.skfarms.milksales'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+}
 android {
     namespace 'com.skfarms.milksales'
     compileSdk 35
