@@ -2,6 +2,7 @@
 package com.skfarms.milksales;
 
 import android.app.Activity;
+import android.app.DatePickerDialog;
 import android.os.Bundle;
 import android.graphics.Typeface;
 import android.view.View;
@@ -15,6 +16,7 @@ import org.json.JSONObject;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Calendar;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -22,13 +24,17 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.FieldValue;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.Timestamp;
 
 public class MainActivity extends Activity {
 
     EditText customer, phone, litres;
     EditText ownerEmail, ownerPassword;
     Spinner milkType;
-    TextView total, orders, onlineOrders;
+
+    TextView total, orders, onlineSummary;
+    LinearLayout onlineOrderList;
 
     double rate = 100.0;
     JSONArray savedOrders;
@@ -36,6 +42,32 @@ public class MainActivity extends Activity {
     FirebaseAuth auth;
     FirebaseFirestore db;
     ListenerRegistration orderListener;
+
+    Calendar selectedDate = Calendar.getInstance();
+
+    String dateString() {
+        return new SimpleDateFormat(
+            "yyyy-MM-dd", Locale.getDefault()
+        ).format(selectedDate.getTime());
+    }
+
+    String displayDate() {
+        return new SimpleDateFormat(
+            "dd-MM-yyyy", Locale.getDefault()
+        ).format(selectedDate.getTime());
+    }
+
+    int dp(float v) {
+        return (int)(v * getResources().getDisplayMetrics().density);
+    }
+
+    TextView label(String text, int size) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(size);
+        t.setTextColor(0xFF222222);
+        return t;
+    }
 
     @Override
     public void onCreate(Bundle state) {
@@ -52,18 +84,6 @@ public class MainActivity extends Activity {
         if (auth.getCurrentUser() != null) {
             listenForOnlineOrders();
         }
-    }
-
-    int dp(float v) {
-        return (int)(v * getResources().getDisplayMetrics().density);
-    }
-
-    TextView label(String text, int size) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextSize(size);
-        t.setTextColor(0xFF222222);
-        return t;
     }
 
     void buildScreen() {
@@ -143,7 +163,6 @@ public class MainActivity extends Activity {
             InputType.TYPE_CLASS_NUMBER |
             InputType.TYPE_NUMBER_FLAG_DECIMAL
         );
-
         page.addView(litres);
 
         litres.addTextChangedListener(
@@ -205,8 +224,6 @@ public class MainActivity extends Activity {
                 .show()
         );
 
-        // OWNER LOGIN
-
         TextView ownerHeading = label(
             "OWNER LOGIN - ONLINE ORDERS", 20
         );
@@ -242,13 +259,39 @@ public class MainActivity extends Activity {
             "ONLINE CUSTOMER ORDERS", 20
         );
         onlineHeading.setTypeface(null, Typeface.BOLD);
-        onlineHeading.setPadding(0, dp(15), 0, dp(8));
+        onlineHeading.setPadding(0, dp(18), 0, dp(10));
         page.addView(onlineHeading);
 
-        onlineOrders = label(
-            "Please sign in to view online orders.", 14
+        Button chooseDate = new Button(this);
+        chooseDate.setText("SELECT DELIVERY DATE");
+        page.addView(chooseDate);
+
+        chooseDate.setOnClickListener(v -> {
+            DatePickerDialog picker = new DatePickerDialog(
+                this,
+                (view, year, month, day) -> {
+                    selectedDate.set(year, month, day);
+                    if (auth.getCurrentUser() != null) {
+                        listenForOnlineOrders();
+                    }
+                },
+                selectedDate.get(Calendar.YEAR),
+                selectedDate.get(Calendar.MONTH),
+                selectedDate.get(Calendar.DAY_OF_MONTH)
+            );
+            picker.show();
+        });
+
+        onlineSummary = label(
+            "Please sign in to view online orders.", 16
         );
-        page.addView(onlineOrders);
+        onlineSummary.setTypeface(null, Typeface.BOLD);
+        onlineSummary.setPadding(0, dp(12), 0, dp(12));
+        page.addView(onlineSummary);
+
+        onlineOrderList = new LinearLayout(this);
+        onlineOrderList.setOrientation(LinearLayout.VERTICAL);
+        page.addView(onlineOrderList);
 
         setContentView(scroll);
     }
@@ -301,8 +344,7 @@ public class MainActivity extends Activity {
 
         if (name.isEmpty() || qtyText.isEmpty()) {
             Toast.makeText(
-                this,
-                "Enter customer name and quantity",
+                this, "Enter customer name and quantity",
                 Toast.LENGTH_SHORT
             ).show();
             return;
@@ -353,13 +395,261 @@ public class MainActivity extends Activity {
             persist();
             renderOrders();
 
-            // Send the manual order to Firebase
-
             Map<String, Object> cloudOrder = new HashMap<>();
 
             cloudOrder.put("customerName", name);
             cloudOrder.put("phone", phoneNumber);
             cloudOrder.put("milkType", milk);
+            cloudOrder.put("quantity", qty);
+            cloudOrder.put("total", amount);
+            cloudOrder.put("deliveryType", "Daily");
+            cloudOrder.put("createdAt", FieldValue.serverTimestamp());
+            cloudOrder.put("status", "Pending");
+
+            db.collection("orders")
+                .add(cloudOrder)
+                .addOnSuccessListener(document -> {
+                    Toast.makeText(
+                        this,
+                        "Order saved and synced to Firebase",
+                        Toast.LENGTH_LONG
+                    ).show();
+                })
+                .addOnFailureListener(error -> {
+                    Toast.makeText(
+                        this,
+                        "Saved on phone, but Firebase sync failed: "
+                            + error.getMessage(),
+                        Toast.LENGTH_LONG
+                    ).show();
+                });
+
+            customer.setText("");
+            phone.setText("");
+            litres.setText("");
+
+        } catch (Exception e) {
+
+            Toast.makeText(
+                this, "Could not save order",
+                Toast.LENGTH_SHORT
+            ).show();
+        }
+    }
+
+    void loginOwner() {
+
+        String email = ownerEmail.getText().toString().trim();
+        String password = ownerPassword.getText().toString();
+
+        if (email.isEmpty() || password.isEmpty()) {
+            Toast.makeText(
+                this, "Enter owner email and password",
+                Toast.LENGTH_SHORT
+            ).show();
+            return;
+        }
+
+        auth.signInWithEmailAndPassword(email, password)
+            .addOnSuccessListener(result -> {
+                Toast.makeText(
+                    this, "Owner login successful",
+                    Toast.LENGTH_SHORT
+                ).show();
+
+                ownerPassword.setText("");
+                listenForOnlineOrders();
+            })
+            .addOnFailureListener(error -> {
+                Toast.makeText(
+                    this,
+                    "Login failed: " + error.getMessage(),
+                    Toast.LENGTH_LONG
+                ).show();
+            });
+    }
+
+    void signOutOwner() {
+
+        auth.signOut();
+
+        if (orderListener != null) {
+            orderListener.remove();
+            orderListener = null;
+        }
+
+        onlineSummary.setText(
+            "Please sign in to view online orders."
+        );
+        onlineOrderList.removeAllViews();
+
+        Toast.makeText(
+            this, "Owner signed out",
+            Toast.LENGTH_SHORT
+        ).show();
+    }
+
+    double numberValue(DocumentSnapshot doc, String field) {
+        Object value = doc.get(field);
+        if (value instanceof Number) {
+            return ((Number) value).doubleValue();
+        }
+        return 0;
+    }
+
+    boolean isForSelectedDate(DocumentSnapshot doc) {
+
+        String type = doc.getString("deliveryType");
+
+        // Old orders without deliveryType are treated as Daily.
+        if (type == null || type.equals("Daily")) {
+            return true;
+        }
+
+        if (type.equals("Specific Date")) {
+            String deliveryDate = doc.getString("deliveryDate");
+            return dateString().equals(deliveryDate);
+        }
+
+        return false;
+    }
+
+    void listenForOnlineOrders() {
+
+        if (auth.getCurrentUser() == null) return;
+
+        if (orderListener != null) {
+            orderListener.remove();
+        }
+
+        onlineSummary.setText("Loading orders...");
+        onlineOrderList.removeAllViews();
+
+        orderListener = db.collection("orders")
+            .addSnapshotListener((snapshot, error) -> {
+
+                if (error != null) {
+                    onlineSummary.setText(
+                        "Could not load orders: " + error.getMessage()
+                    );
+                    return;
+                }
+
+                if (snapshot == null) return;
+
+                onlineOrderList.removeAllViews();
+
+                double cowLitres = 0;
+                double buffaloLitres = 0;
+                double sales = 0;
+                int count = 0;
+
+                for (DocumentSnapshot doc : snapshot.getDocuments()) {
+
+                    if (!isForSelectedDate(doc)) continue;
+
+                    count++;
+
+                    String name = doc.getString("customerName");
+                    String phoneNumber = doc.getString("phone");
+                    String milk = doc.getString("milkType");
+                    String status = doc.getString("status");
+                    String type = doc.getString("deliveryType");
+                    String deliveryDate = doc.getString("deliveryDate");
+
+                    if (name == null) name = "";
+                    if (phoneNumber == null) phoneNumber = "";
+                    if (milk == null) milk = "";
+                    if (status == null) status = "Pending";
+                    if (type == null) type = "Daily";
+
+                    double qty = numberValue(doc, "quantity");
+                    double amount = numberValue(doc, "total");
+
+                    if (milk.equals("Cow")) {
+                        cowLitres += qty;
+                    } else if (milk.equals("Buffalo")) {
+                        buffaloLitres += qty;
+                    }
+
+                    sales += amount;
+
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setPadding(dp(12), dp(10), dp(12), dp(10));
+                    card.setBackgroundColor(0xFFE7EFE4);
+
+                    LinearLayout.LayoutParams cardParams =
+                        new LinearLayout.LayoutParams(-1, -2);
+                    cardParams.bottomMargin = dp(12);
+                    card.setLayoutParams(cardParams);
+
+                    String deliveryText = type.equals("Specific Date")
+                        ? "Specific Date: " + deliveryDate
+                        : "Daily delivery";
+
+                    TextView details = label(
+                        "Customer: " + name +
+                        "\nPhone: " + phoneNumber +
+                        "\nMilk: " + milk +
+                        "\nQuantity: " + qty + " L" +
+                        "\nTotal: ₹" + amount +
+                        "\nDelivery: " + deliveryText +
+                        "\nStatus: " + status,
+                        15
+                    );
+
+                    card.addView(details);
+
+                    if (!status.equalsIgnoreCase("Delivered")) {
+
+                        Button delivered = new Button(this);
+                        delivered.setText("MARK AS DELIVERED");
+                        card.addView(delivered);
+
+                        String orderId = doc.getId();
+
+                        delivered.setOnClickListener(v -> {
+                            delivered.setEnabled(false);
+
+                            db.collection("orders")
+                                .document(orderId)
+                                .update("status", "Delivered")
+                                .addOnSuccessListener(unused -> {
+                                    Toast.makeText(
+                                        this,
+                                        "Order marked as delivered",
+                                        Toast.LENGTH_SHORT
+                                    ).show();
+                                })
+                                .addOnFailureListener(e -> {
+                                    delivered.setEnabled(true);
+                                    Toast.makeText(
+                                        this,
+                                        "Update failed: " + e.getMessage(),
+                                        Toast.LENGTH_LONG
+                                    ).show();
+                                });
+                        });
+
+                    } else {
+
+                        TextView done = label(
+                            "✓ DELIVERED", 15
+                        );
+                        done.setTypeface(null, Typeface.BOLD);
+                        done.setTextColor(0xFF236B3B);
+                        card.addView(done);
+                    }
+
+                    onlineOrderList.addView(card);
+                }
+
+                onlineSummary.setText(
+                    "DELIVERY DATE: " + displayDate() +
+                    "\n\nOrders: " + count +
+                    "\nCow milk required: " +
+          put("milkType", milk);
             cloudOrder.put("quantity", qty);
             cloudOrder.put("total", amount);
             cloudOrder.put("createdAt", FieldValue.serverTimestamp());
