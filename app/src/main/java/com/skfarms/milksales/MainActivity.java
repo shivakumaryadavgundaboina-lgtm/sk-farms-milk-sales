@@ -1,13 +1,16 @@
+
 package com.skfarms.milksales;
 
 import android.app.Activity;
 import android.app.DatePickerDialog;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.graphics.Typeface;
-import android.view.View;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.*;
 import android.text.InputType;
+import android.content.SharedPreferences;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -22,20 +25,20 @@ import java.util.Map;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
-import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.Timestamp;
+import com.google.firebase.firestore.FieldValue;
 
 public class MainActivity extends Activity {
 
     EditText customer, phone, litres;
     EditText ownerEmail, ownerPassword;
-    Spinner milkType;
+    Spinner milkType, deliveryType;
 
-    TextView total, orders, onlineSummary;
+    TextView total, orders, onlineSummary, dateLabel;
     LinearLayout onlineOrderList;
 
     double rate = 100.0;
+
     JSONArray savedOrders;
 
     FirebaseAuth auth;
@@ -43,6 +46,13 @@ public class MainActivity extends Activity {
     ListenerRegistration orderListener;
 
     Calendar selectedDate = Calendar.getInstance();
+
+    SharedPreferences preferences;
+
+    int dp(float value) {
+        return (int) (value *
+            getResources().getDisplayMetrics().density);
+    }
 
     String dateString() {
         return new SimpleDateFormat(
@@ -56,13 +66,9 @@ public class MainActivity extends Activity {
         ).format(selectedDate.getTime());
     }
 
-    int dp(float v) {
-        return (int)(v * getResources().getDisplayMetrics().density);
-    }
-
-    TextView label(String text, int size) {
+    TextView label(String value, int size) {
         TextView t = new TextView(this);
-        t.setText(text);
+        t.setText(value);
         t.setTextSize(size);
         t.setTextColor(0xFF222222);
         return t;
@@ -72,10 +78,14 @@ public class MainActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
 
+        preferences = getSharedPreferences(
+            "SK_FARMS_ORDERS", MODE_PRIVATE
+        );
+
         auth = FirebaseAuth.getInstance();
         db = FirebaseFirestore.getInstance();
 
-        savedOrders = loadOrders();
+        loadOrders();
 
         buildScreen();
         renderOrders();
@@ -91,63 +101,76 @@ public class MainActivity extends Activity {
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(18), dp(20), dp(18), dp(24));
+        page.setPadding(dp(18), dp(20), dp(18), dp(25));
         page.setBackgroundColor(0xFFF6F8F3);
 
         scroll.addView(page);
 
-        TextView title = label("SK FARMS", 27);
+        TextView title = label("SK FARMS", 29);
         title.setTypeface(null, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
         title.setTextColor(0xFF236B3B);
         page.addView(title);
 
-        TextView subtitle = label("DAILY MILK ORDERS", 14);
+        TextView subtitle = label(
+            "SRI KRISHNA DAIRY FARMS", 15
+        );
         subtitle.setGravity(Gravity.CENTER);
         page.addView(subtitle);
 
         TextView prices = label(
-            "Buffalo milk ₹100/L  •  Cow milk ₹70/L", 15
+            "BUFFALO MILK ₹100/L\nCOW MILK ₹70/L", 17
         );
         prices.setGravity(Gravity.CENTER);
-        prices.setPadding(0, dp(12), 0, dp(18));
+        prices.setTypeface(null, Typeface.BOLD);
+        prices.setPadding(0, dp(15), 0, dp(20));
         page.addView(prices);
 
         page.addView(label("Customer name", 16));
-        customer = input("Enter customer name", false);
+
+        customer = input(
+            "Enter customer name", false
+        );
         page.addView(customer);
 
         page.addView(label("Phone number", 16));
-        phone = input("Enter phone number", true);
+
+        phone = input(
+            "Enter phone number", true
+        );
+        phone.setInputType(InputType.TYPE_CLASS_PHONE);
         page.addView(phone);
 
         page.addView(label("Milk type", 16));
 
         milkType = new Spinner(this);
 
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            new String[]{
-                "Buffalo milk - ₹100/L",
-                "Cow milk - ₹70/L"
-            }
-        );
+        ArrayAdapter<String> milkAdapter =
+            new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_dropdown_item,
+                new String[] {
+                    "Buffalo milk - ₹100/L",
+                    "Cow milk - ₹70/L"
+                }
+            );
 
-        milkType.setAdapter(adapter);
+        milkType.setAdapter(milkAdapter);
 
         milkType.setOnItemSelectedListener(
             new android.widget.AdapterView.OnItemSelectedListener() {
 
+                @Override
                 public void onNothingSelected(
-                    android.widget.AdapterView<?> p
+                    android.widget.AdapterView<?> parent
                 ) {}
 
+                @Override
                 public void onItemSelected(
-                    android.widget.AdapterView<?> p,
-                    View v, int pos, long id
+                    android.widget.AdapterView<?> parent,
+                    View view, int position, long id
                 ) {
-                    rate = pos == 0 ? 100.0 : 70.0;
+                    rate = position == 0 ? 100.0 : 70.0;
                     updateTotal();
                 }
             }
@@ -155,54 +178,115 @@ public class MainActivity extends Activity {
 
         page.addView(milkType);
 
-        page.addView(label("Quantity (litres)", 16));
+        page.addView(label("Quantity in litres", 16));
 
-        litres = input("Enter litres", true);
+        litres = input("Enter quantity", true);
+
         litres.setInputType(
             InputType.TYPE_CLASS_NUMBER |
             InputType.TYPE_NUMBER_FLAG_DECIMAL
         );
+
         page.addView(litres);
 
         litres.addTextChangedListener(
             new android.text.TextWatcher() {
+
+                @Override
                 public void beforeTextChanged(
-                    CharSequence s, int st, int c, int a
+                    CharSequence s, int start,
+                    int count, int after
                 ) {}
 
+                @Override
                 public void onTextChanged(
-                    CharSequence s, int st, int before, int count
+                    CharSequence s, int start,
+                    int before, int count
                 ) {
                     updateTotal();
                 }
 
+                @Override
                 public void afterTextChanged(
                     android.text.Editable e
                 ) {}
             }
         );
 
-        total = label("Total: ₹0.00", 20);
+        page.addView(label("Delivery type", 16));
+
+        deliveryType = new Spinner(this);
+
+        ArrayAdapter<String> deliveryAdapter =
+            new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_dropdown_item,
+                new String[] {
+                    "Daily delivery",
+                    "Specific date"
+                }
+            );
+
+        deliveryType.setAdapter(deliveryAdapter);
+
+        page.addView(deliveryType);
+
+        Button chooseDeliveryDate = new Button(this);
+        chooseDeliveryDate.setText("SELECT DELIVERY DATE");
+        page.addView(chooseDeliveryDate);
+
+        dateLabel = label(
+            "Selected date: " + displayDate(), 15
+        );
+        page.addView(dateLabel);
+
+        chooseDeliveryDate.setOnClickListener(v -> {
+            DatePickerDialog picker =
+                new DatePickerDialog(
+                    this,
+                    (view, year, month, day) -> {
+                        selectedDate.set(
+                            year, month, day, 0, 0, 0
+                        );
+                        dateLabel.setText(
+                            "Selected date: " + displayDate()
+                        );
+                    },
+                    selectedDate.get(Calendar.YEAR),
+                    selectedDate.get(Calendar.MONTH),
+                    selectedDate.get(Calendar.DAY_OF_MONTH)
+                );
+
+            picker.getDatePicker().setMinDate(
+                System.currentTimeMillis() - 1000
+            );
+
+            picker.show();
+        });
+
+        total = label("TOTAL: ₹0.00", 22);
         total.setTypeface(null, Typeface.BOLD);
         total.setTextColor(0xFF236B3B);
-        total.setPadding(0, dp(12), 0, dp(12));
+        total.setPadding(0, dp(15), 0, dp(15));
         page.addView(total);
 
-        Button add = new Button(this);
-        add.setText("SAVE MILK ORDER");
-        page.addView(add);
-        add.setOnClickListener(v -> saveOrder());
+        Button save = new Button(this);
+        save.setText("SAVE MILK ORDER");
+        page.addView(save);
+        save.setOnClickListener(v -> saveOrder());
 
         TextView contact = label(
             "Contact: +91 8125328916", 15
         );
         contact.setGravity(Gravity.CENTER);
-        contact.setPadding(0, dp(14), 0, dp(14));
+        contact.setPadding(0, dp(15), 0, dp(20));
         page.addView(contact);
 
-        TextView heading = label("Saved orders", 20);
-        heading.setTypeface(null, Typeface.BOLD);
-        page.addView(heading);
+        TextView localHeading = label(
+            "MANUAL / SAVED ORDERS", 20
+        );
+        localHeading.setTypeface(null, Typeface.BOLD);
+        page.addView(localHeading);
 
         orders = label("", 14);
         page.addView(orders);
@@ -211,37 +295,48 @@ public class MainActivity extends Activity {
         clear.setText("CLEAR ALL LOCAL ORDERS");
         page.addView(clear);
 
-        clear.setOnClickListener(v ->
-            new android.app.AlertDialog.Builder(this)
-                .setMessage("Delete all orders saved on this phone?")
+        clear.setOnClickListener(v -> {
+            new AlertDialog.Builder(this)
+                .setTitle("Clear local orders")
+                .setMessage(
+                    "Delete all orders saved on this phone?"
+                )
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Delete", (d, w) -> {
+                .setPositiveButton("Delete", (dialog, which) -> {
                     savedOrders = new JSONArray();
                     persist();
                     renderOrders();
                 })
-                .show()
-        );
+                .show();
+        });
 
         TextView ownerHeading = label(
             "OWNER LOGIN - ONLINE ORDERS", 20
         );
         ownerHeading.setTypeface(null, Typeface.BOLD);
-        ownerHeading.setPadding(0, dp(22), 0, dp(10));
+        ownerHeading.setPadding(0, dp(25), 0, dp(12));
         page.addView(ownerHeading);
 
-        ownerEmail = input("Firebase owner email", false);
+        ownerEmail = input(
+            "Owner email address", false
+        );
+
         ownerEmail.setInputType(
             InputType.TYPE_CLASS_TEXT |
             InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         );
+
         page.addView(ownerEmail);
 
-        ownerPassword = input("Firebase owner password", false);
+        ownerPassword = input(
+            "Owner password", false
+        );
+
         ownerPassword.setInputType(
             InputType.TYPE_CLASS_TEXT |
             InputType.TYPE_TEXT_VARIATION_PASSWORD
         );
+
         page.addView(ownerPassword);
 
         Button login = new Button(this);
@@ -258,27 +353,19 @@ public class MainActivity extends Activity {
             "ONLINE CUSTOMER ORDERS", 20
         );
         onlineHeading.setTypeface(null, Typeface.BOLD);
-        onlineHeading.setPadding(0, dp(18), 0, dp(10));
+        onlineHeading.setPadding(0, dp(22), 0, dp(10));
         page.addView(onlineHeading);
 
-        Button chooseDate = new Button(this);
-        chooseDate.setText("SELECT DELIVERY DATE");
-        page.addView(chooseDate);
+        Button refresh = new Button(this);
+        refresh.setText("REFRESH ONLINE ORDERS");
+        page.addView(refresh);
 
-        chooseDate.setOnClickListener(v -> {
-            DatePickerDialog picker = new DatePickerDialog(
-                this,
-                (view, year, month, day) -> {
-                    selectedDate.set(year, month, day);
-                    if (auth.getCurrentUser() != null) {
-                        listenForOnlineOrders();
-                    }
-                },
-                selectedDate.get(Calendar.YEAR),
-                selectedDate.get(Calendar.MONTH),
-                selectedDate.get(Calendar.DAY_OF_MONTH)
-            );
-            picker.show();
+        refresh.setOnClickListener(v -> {
+            if (auth.getCurrentUser() != null) {
+                listenForOnlineOrders();
+            } else {
+                message("Please sign in as owner first");
+            }
         });
 
         onlineSummary = label(
@@ -289,7 +376,10 @@ public class MainActivity extends Activity {
         page.addView(onlineSummary);
 
         onlineOrderList = new LinearLayout(this);
-        onlineOrderList.setOrientation(LinearLayout.VERTICAL);
+        onlineOrderList.setOrientation(
+            LinearLayout.VERTICAL
+        );
+
         page.addView(onlineOrderList);
 
         setContentView(scroll);
@@ -307,21 +397,29 @@ public class MainActivity extends Activity {
             e.setInputType(InputType.TYPE_CLASS_PHONE);
         }
 
-        LinearLayout.LayoutParams lp =
-            new LinearLayout.LayoutParams(-1, dp(52));
+        LinearLayout.LayoutParams params =
+            new LinearLayout.LayoutParams(
+                -1, dp(52)
+            );
 
-        lp.bottomMargin = dp(8);
-        e.setLayoutParams(lp);
+        params.bottomMargin = dp(8);
+        e.setLayoutParams(params);
 
         return e;
     }
 
+    void message(String text) {
+        Toast.makeText(
+            this, text, Toast.LENGTH_LONG
+        ).show();
+    }
+
     void updateTotal() {
 
-        double q = 0;
+        double quantity = 0;
 
         try {
-            q = Double.parseDouble(
+            quantity = Double.parseDouble(
                 litres.getText().toString()
             );
         } catch (Exception ignored) {}
@@ -329,19 +427,309 @@ public class MainActivity extends Activity {
         total.setText(
             String.format(
                 Locale.getDefault(),
-                "Total: ₹%.2f",
-                q * rate
+                "TOTAL: ₹%.2f",
+                quantity * rate
             )
         );
     }
 
+    void loadOrders() {
+
+        try {
+            String data = preferences.getString(
+                "orders", "[]"
+            );
+
+            savedOrders = new JSONArray(data);
+
+        } catch (Exception e) {
+            savedOrders = new JSONArray();
+        }
+    }
+
+    void persist() {
+        preferences.edit()
+            .putString("orders", savedOrders.toString())
+            .apply();
+    }
+
     void saveOrder() {
 
-        String name = customer.getText().toString().trim();
-        String qtyText = litres.getText().toString().trim();
-        String phoneNumber = phone.getText().toString().trim();
+        String name = customer.getText()
+            .toString().trim();
 
-        if (name.isEmpty() || qtyText.isEmpty()) {
+        String phoneNumber = phone.getText()
+            .toString().trim();
+
+        String quantityText = litres.getText()
+            .toString().trim();
+
+        if (name.isEmpty() || quantityText.isEmpty()) {
+            message("Enter customer name and quantity");
+            return;
+        }
+
+        double quantity;
+
+        try {
+            quantity = Double.parseDouble(quantityText);
+        } catch (Exception e) {
+            message("Enter a valid quantity");
+            return;
+        }
+
+        if (quantity <= 0 || quantity > 100) {
+            message(
+                "Quantity must be between 0 and 100 litres"
+            );
+            return;
+        }
+
+        String milk = milkType.getSelectedItemPosition() == 0
+            ? "Buffalo" : "Cow";
+
+        double amount = quantity * rate;
+
+        String delivery = deliveryType
+            .getSelectedItemPosition() == 0
+            ? "Daily" : "Specific Date";
+
+        String deliveryDate = delivery.equals("Daily")
+            ? "" : dateString();
+
+        String currentDate = new SimpleDateFormat(
+            "dd-MM-yyyy HH:mm", Locale.getDefault()
+        ).format(new Date());
+
+        try {
+
+            JSONObject local = new JSONObject();
+
+            local.put("name", name);
+            local.put("phone", phoneNumber);
+            local.put("milk", milk);
+            local.put("qty", quantity);
+            local.put("rate", rate);
+            local.put("amount", amount);
+            local.put("deliveryType", delivery);
+            local.put("deliveryDate", deliveryDate);
+            local.put("date", currentDate);
+
+            savedOrders.put(local);
+            persist();
+            renderOrders();
+
+            Map<String, Object> cloudOrder =
+                new HashMap<>();
+
+            cloudOrder.put("customerName", name);
+            cloudOrder.put("phone", phoneNumber);
+            cloudOrder.put("milkType", milk);
+            cloudOrder.put("quantity", quantity);
+            cloudOrder.put("rate", rate);
+            cloudOrder.put("total", amount);
+            cloudOrder.put("deliveryType", delivery);
+            cloudOrder.put("deliveryDate", deliveryDate);
+            cloudOrder.put(
+                "createdAt",
+                FieldValue.serverTimestamp()
+            );
+            cloudOrder.put("status", "Pending");
+
+            db.collection("orders")
+                .add(cloudOrder)
+                .addOnSuccessListener(document -> {
+                    message(
+                        "Order saved and sent to Firebase!"
+                    );
+                    if (auth.getCurrentUser() != null) {
+                        listenForOnlineOrders();
+                    }
+                })
+                .addOnFailureListener(error -> {
+                    message(
+                        "Saved locally. Firebase error: " +
+                        error.getMessage()
+                    );
+                });
+
+            customer.setText("");
+            phone.setText("");
+            litres.setText("");
+
+        } catch (Exception e) {
+            message("Unable to save order: " + e.getMessage());
+        }
+    }
+
+    void renderOrders() {
+
+        if (orders == null) return;
+
+        StringBuilder output = new StringBuilder();
+
+        output.append(
+            "Total local orders: "
+        ).append(savedOrders.length()).append("\n\n");
+
+        for (int i = savedOrders.length() - 1;
+             i >= 0; i--) {
+
+            try {
+                JSONObject item = savedOrders.getJSONObject(i);
+
+                output.append("Order ")
+                    .append(i + 1).append("\n");
+
+                output.append("Customer: ")
+                    .append(item.optString("name"))
+                    .append("\n");
+
+                output.append("Phone: ")
+                    .append(item.optString("phone"))
+                    .append("\n");
+
+                output.append("Milk: ")
+                    .append(item.optString("milk"))
+                    .append("\n");
+
+                output.append("Quantity: ")
+                    .append(item.optDouble("qty"))
+                    .append(" L\n");
+
+                output.append("Amount: ₹")
+                    .append(item.optDouble("amount"))
+                    .append("\n");
+
+                output.append("Date: ")
+                    .append(item.optString("date"))
+                    .append("\n\n");
+
+            } catch (Exception ignored) {}
+        }
+
+        orders.setText(output.toString());
+    }
+
+    void loginOwner() {
+
+        String email = ownerEmail.getText()
+            .toString().trim();
+
+        String password = ownerPassword.getText()
+            .toString();
+
+        if (email.isEmpty() || password.isEmpty()) {
+            message("Enter owner email and password");
+            return;
+        }
+
+        auth.signInWithEmailAndPassword(email, password)
+            .addOnSuccessListener(result -> {
+
+                message("Owner login successful");
+
+                ownerPassword.setText("");
+
+                listenForOnlineOrders();
+            })
+            .addOnFailureListener(error -> {
+                message(
+                    "Login failed: " + error.getMessage()
+                );
+            });
+    }
+
+    void signOutOwner() {
+
+        auth.signOut();
+
+        if (orderListener != null) {
+            orderListener.remove();
+            orderListener = null;
+        }
+
+        if (onlineSummary != null) {
+            onlineSummary.setText(
+                "Please sign in to view online orders."
+            );
+        }
+
+        if (onlineOrderList != null) {
+            onlineOrderList.removeAllViews();
+        }
+
+        message("Owner signed out");
+    }
+
+    double numberValue(
+        DocumentSnapshot doc, String field
+    ) {
+        Object value = doc.get(field);
+
+        if (value instanceof Number) {
+            return ((Number) value).doubleValue();
+        }
+
+        return 0;
+    }
+
+    boolean isForSelectedDate(DocumentSnapshot doc) {
+
+        String type = doc.getString("deliveryType");
+
+        if (type == null || type.equals("Daily")) {
+            return true;
+        }
+
+        if (type.equals("Specific Date")) {
+            String date = doc.getString("deliveryDate");
+            return dateString().equals(date);
+        }
+
+        return false;
+    }
+
+    void listenForOnlineOrders() {
+
+        if (auth.getCurrentUser() == null) {
+            message("Owner login required");
+            return;
+        }
+
+        if (orderListener != null) {
+            orderListener.remove();
+        }
+
+        onlineSummary.setText("Loading online orders...");
+        onlineOrderList.removeAllViews();
+
+        orderListener = db.collection("orders")
+            .addSnapshotListener((snapshot, error) -> {
+
+                if (error != null) {
+                    onlineSummary.setText(
+                        "Order loading failed: " +
+                        error.getMessage()
+                    );
+                    return;
+                }
+
+                if (snapshot == null) return;
+
+                onlineOrderList.removeAllViews();
+
+                double cow = 0;
+                double buffalo = 0;
+                double sales = 0;
+                int count = 0;
+
+                for (DocumentSnapshot doc :
+                     snapshot.getDocuments()) {
+
+                    if (!isForSelectedDate(doc)) {
+                        continue;
+         ext.isEmpty()) {
             Toast.makeText(
                 this, "Enter customer name and quantity",
                 Toast.LENGTH_SHORT
