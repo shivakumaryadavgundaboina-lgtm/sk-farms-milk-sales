@@ -1,4 +1,3 @@
-
 package com.skfarms.milksales;
 
 import android.app.Activity;
