@@ -5,41 +5,25 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'public/**'
-      - 'firebase.json'
-      - '.firebaserc'
-      - '.github/workflows/firebase-hosting.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
 
-    env:
-      GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-key.json
-
     steps:
-      - name: Checkout repository
+      - name: Download repository
         uses: actions/checkout@v4
 
-      - name: Install Firebase CLI
-        run: npm install -g firebase-tools
-
-      - name: Set up Firebase credentials
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
-
-      - name: Create Hosting site if needed
-        run: |
-          if firebase hosting:sites:get sk-farms-milk-sales --project sk-farms-milk-sales; then
-            echo "Hosting site already exists"
-          else
-            firebase hosting:sites:create sk-farms-milk-sales --project sk-farms-milk-sales
-          fi
-
-      - name: Deploy website
-        run: firebase deploy --only hosting --project sk-farms-milk-sales
-        
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: "${{ secrets.GITHUB_TOKEN }}"
+          firebaseServiceAccount: "${{ secrets.FIREBASE_SERVICE_ACCOUNT }}"
+          channelId: live
+          projectId: sk-farms-milk-sales
