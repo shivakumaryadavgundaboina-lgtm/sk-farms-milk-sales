@@ -437,11 +437,11 @@ public class MainActivity extends Activity {
                         if (quantity == null) quantity = 0.0;
                         if (amount == null) amount = 0.0;
 
-                        if (type.equals("Cow Milk")) {
-                            cowCount += quantity;
-                        } else if (type.equals("Buffalo Milk")) {
-                            buffaloCount += quantity;
-                        }
+                        if (type.equals("Cow") || type.equals("Cow Milk")) {
+    cowCount += quantity;
+} else if (type.equals("Buffalo") || type.equals("Buffalo Milk")) {
+    buffaloCount += quantity;
+}
 
                         addOnlineOrder(
                                 doc.getId(), name, mobile,
