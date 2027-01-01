@@ -1,0 +1,275 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SK Farms - Order Fresh Milk</title>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      background: #f2f7f0;
+      color: #243324;
+    }
+
+    .container {
+      max-width: 480px;
+      margin: 20px auto;
+      padding: 24px;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 4px 18px #00000015;
+    }
+
+    h1 {
+      text-align: center;
+      color: #176b36;
+      margin-bottom: 5px;
+    }
+
+    .subtitle {
+      text-align: center;
+      margin-bottom: 22px;
+      color: #555;
+    }
+
+    label {
+      display: block;
+      margin-top: 15px;
+      font-weight: bold;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 13px;
+      margin-top: 7px;
+      border: 1px solid #bbb;
+      border-radius: 8px;
+      font-size: 16px;
+      background: white;
+    }
+
+    .price {
+      background: #edf8ee;
+      padding: 14px;
+      border-radius: 8px;
+      margin-top: 18px;
+      line-height: 1.8;
+    }
+
+    button {
+      width: 100%;
+      padding: 15px;
+      margin-top: 20px;
+      border: none;
+      border-radius: 8px;
+      background: #16833c;
+      color: white;
+      font-size: 17px;
+      font-weight: bold;
+    }
+
+    button:disabled {
+      background: #888;
+    }
+
+    #message {
+      text-align: center;
+      margin-top: 16px;
+      font-weight: bold;
+      overflow-wrap: anywhere;
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 22px;
+      font-size: 13px;
+      color: #666;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>SK FARMS</h1>
+    <div class="subtitle">Sri Krishna Dairy Farms</div>
+
+    <h2>Order Fresh Milk</h2>
+
+    <form id="orderForm">
+
+      <label>Customer Name</label>
+      <input id="customerName" type="text"
+        placeholder="Enter your name" required>
+
+      <label>Mobile Number</label>
+      <input id="phone" type="tel"
+        inputmode="numeric" maxlength="10"
+        pattern="[0-9]{10}"
+        placeholder="10 digit mobile number" required>
+
+      <label>Select Milk Type</label>
+      <select id="milkType" required>
+        <option value="Cow Milk">Cow Milk - ₹70/L</option>
+        <option value="Buffalo Milk">Buffalo Milk - ₹100/L</option>
+      </select>
+
+      <label>Quantity (Litres)</label>
+      <input id="quantity" type="number"
+        min="0.5" step="0.5"
+        placeholder="Enter quantity" required>
+
+      <label>Delivery Date</label>
+      <input id="deliveryDate" type="date" required>
+
+      <div class="price">
+        <div>Cow Milk: ₹70 per litre</div>
+        <div>Buffalo Milk: ₹100 per litre</div>
+        <h3 id="total">Total: ₹0</h3>
+      </div>
+
+      <button id="submitButton" type="submit">
+        SUBMIT MILK ORDER
+      </button>
+
+    </form>
+
+    <div id="message"></div>
+
+    <footer>
+      Thank you for choosing Sri Krishna Dairy Farms!
+    </footer>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyD1GI59jEIYHVzn0bvx0fATSnxFam8ua6c",
+      authDomain: "sk-farms-milk-sales.firebaseapp.com",
+      projectId: "sk-farms-milk-sales",
+      storageBucket: "sk-farms-milk-sales.firebasestorage.app",
+      messagingSenderId: "202318587834",
+      appId: "1:202318587834:web:41767c1c54ae2748575f83",
+      measurementId: "G-5QWQTQZ332"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    const milkType = document.getElementById("milkType");
+    const quantity = document.getElementById("quantity");
+    const total = document.getElementById("total");
+    const message = document.getElementById("message");
+    const submitButton = document.getElementById("submitButton");
+    const deliveryDate = document.getElementById("deliveryDate");
+
+    function localToday() {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, "0");
+      const day = String(now.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
+
+    deliveryDate.min = localToday();
+    deliveryDate.value = localToday();
+
+    function calculateTotal() {
+      const litres = Number(quantity.value);
+      const price = milkType.value === "Cow Milk" ? 70 : 100;
+
+      if (!Number.isFinite(litres) || litres <= 0) {
+        total.textContent = "Total: ₹0";
+        return 0;
+      }
+
+      const amount = litres * price;
+      total.textContent = "Total: ₹" + amount.toFixed(2);
+      return amount;
+    }
+
+    milkType.addEventListener("change", calculateTotal);
+    quantity.addEventListener("input", calculateTotal);
+
+    document.getElementById("orderForm")
+      .addEventListener("submit", async function(event) {
+
+        event.preventDefault();
+
+        const name = document.getElementById("customerName")
+          .value.trim();
+
+        const phone = document.getElementById("phone")
+          .value.trim();
+
+        const type = milkType.value;
+        const litres = Number(quantity.value);
+        const date = deliveryDate.value;
+
+        if (!name || !/^[0-9]{10}$/.test(phone)) {
+          message.style.color = "red";
+          message.textContent =
+            "Please enter your name and a valid 10-digit mobile number.";
+          return;
+        }
+
+        if (!Number.isFinite(litres) || litres <= 0) {
+          message.style.color = "red";
+          message.textContent = "Please enter a valid milk quantity.";
+          return;
+        }
+
+        if (!date || date < localToday()) {
+          message.style.color = "red";
+          message.textContent = "Please select a valid delivery date.";
+          return;
+        }
+
+        const amount = calculateTotal();
+
+        submitButton.disabled = true;
+        submitButton.textContent = "Submitting...";
+        message.textContent = "";
+
+        try {
+          await db.collection("orders").add({
+            customerName: name,
+            phone: phone,
+            milkType: type,
+            quantity: litres,
+            total: amount,
+            deliveryDate: date,
+            status: "Pending",
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+
+          message.style.color = "green";
+          message.textContent =
+            "Your order has been submitted successfully!";
+
+          document.getElementById("orderForm").reset();
+          deliveryDate.value = localToday();
+          total.textContent = "Total: ₹0";
+
+        } catch (error) {
+          console.error(error);
+          message.style.color = "red";
+          message.textContent =
+            "Order failed. Please try again. " + error.message;
+
+        } finally {
+          submitButton.disabled = false;
+          submitButton.textContent = "SUBMIT MILK ORDER";
+        }
+      });
+  </script>
+</body>
+</html>
