@@ -134,6 +134,8 @@ public class MainActivity extends Activity {
 
         appRoot = new LinearLayout(this);
         appRoot.setOrientation(LinearLayout.VERTICAL);
+        appRoot.setPadding(0, 0, 0,
+        (int) (40 * getResources().getDisplayMetrics().density));
         appRoot.setBackgroundColor(lightGreen);
 
         // Header
