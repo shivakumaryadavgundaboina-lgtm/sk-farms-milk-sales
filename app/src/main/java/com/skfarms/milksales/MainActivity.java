@@ -134,8 +134,6 @@ public class MainActivity extends Activity {
 
         appRoot = new LinearLayout(this);
         appRoot.setOrientation(LinearLayout.VERTICAL);
-        appRoot.setPadding(0, 0, 0,
-        (int) (40 * getResources().getDisplayMetrics().density));
         appRoot.setBackgroundColor(lightGreen);
 
         // Header
@@ -203,16 +201,17 @@ orders.setBackgroundColor(green);
 delivery.setBackgroundColor(green);
 settings.setBackgroundColor(green);
 
-        navigation.addView(home,
-                new LinearLayout.LayoutParams(0, 60, 1));
-        navigation.addView(orders,
-                new LinearLayout.LayoutParams(0, 60, 1));
-        navigation.addView(delivery,
-                new LinearLayout.LayoutParams(0, 60, 1));
-        navigation.addView(settings,
-                new LinearLayout.LayoutParams(0, 60, 1));
+        int navHeight = (int) (60 * getResources().getDisplayMetrics().density);
 
-        appRoot.addView(navigation);
+navigation.addView(home, new LinearLayout.LayoutParams(0, navHeight, 1));
+navigation.addView(orders, new LinearLayout.LayoutParams(0, navHeight, 1));
+navigation.addView(delivery, new LinearLayout.LayoutParams(0, navHeight, 1));
+navigation.addView(settings, new LinearLayout.LayoutParams(0, navHeight, 1));
+
+appRoot.addView(navigation,
+        new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                navHeight));
 
         home.setOnClickListener(v -> showScreen(homeScreen));
         orders.setOnClickListener(v -> showScreen(ordersScreen));
