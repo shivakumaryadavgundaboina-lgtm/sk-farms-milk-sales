@@ -8,21 +8,18 @@ import android.view.View;
 import android.widget.*;
 import android.graphics.Typeface;
 import android.content.SharedPreferences;
+import android.content.Intent;
+import android.net.Uri;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
-import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.firestore.FieldValue;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.Date;
-import java.util.HashMap;
 import java.util.Locale;
-import java.util.Map;
 
 public class MainActivity extends Activity {
 
@@ -135,7 +132,6 @@ public class MainActivity extends Activity {
 
         Button calculate = makeButton("Calculate Total");
         root.addView(calculate);
-
         calculate.setOnClickListener(v -> updateTotal());
 
         milkType.setOnItemSelectedListener(
@@ -417,8 +413,8 @@ public class MainActivity extends Activity {
                     onlineOrderList.removeAllViews();
 
                     int count = snapshot.size();
-                    int cowCount = 0;
-                    int buffaloCount = 0;
+                    double cowCount = 0;
+                    double buffaloCount = 0;
 
                     for (DocumentSnapshot doc : snapshot.getDocuments()) {
 
@@ -426,26 +422,51 @@ public class MainActivity extends Activity {
                         String mobile = doc.getString("phone");
                         String type = doc.getString("milkType");
                         String status = doc.getString("status");
-
-                        Double quantity = doc.getDouble("quantity");
-                        Double amount = doc.getDouble("total");
+                        String address = doc.getString("deliveryAddress");
 
                         if (name == null) name = "Customer";
                         if (mobile == null) mobile = "";
                         if (type == null) type = "";
                         if (status == null) status = "Pending";
-                        if (quantity == null) quantity = 0.0;
-                        if (amount == null) amount = 0.0;
+                        if (address == null || address.trim().isEmpty()) {
+                            address = "Address not provided";
+                        }
+
+                        Object quantityValue = doc.get("quantity");
+                        Object amountValue = doc.get("total");
+                        Object latitudeValue = doc.get("locationLatitude");
+                        Object longitudeValue = doc.get("locationLongitude");
+
+                        double quantity = quantityValue instanceof Number
+                                ? ((Number) quantityValue).doubleValue() : 0;
+
+                        double amount = amountValue instanceof Number
+                                ? ((Number) amountValue).doubleValue() : 0;
+
+                        Double latitude = latitudeValue instanceof Number
+                                ? ((Number) latitudeValue).doubleValue() : null;
+
+                        Double longitude = longitudeValue instanceof Number
+                                ? ((Number) longitudeValue).doubleValue() : null;
 
                         if (type.equals("Cow") || type.equals("Cow Milk")) {
-    cowCount += quantity;
-} else if (type.equals("Buffalo") || type.equals("Buffalo Milk")) {
-    buffaloCount += quantity;
-}
+                            cowCount += quantity;
+                        } else if (type.equals("Buffalo")
+                                || type.equals("Buffalo Milk")) {
+                            buffaloCount += quantity;
+                        }
 
                         addOnlineOrder(
-                                doc.getId(), name, mobile,
-                                type, quantity, amount, status
+                                doc.getId(),
+                                name,
+                                mobile,
+                                type,
+                                quantity,
+                                amount,
+                                status,
+                                address,
+                                latitude,
+                                longitude
                         );
                     }
 
@@ -465,7 +486,10 @@ public class MainActivity extends Activity {
             String type,
             double quantity,
             double amount,
-            String status
+            String status,
+            String address,
+            Double latitude,
+            Double longitude
     ) {
 
         LinearLayout card = new LinearLayout(this);
@@ -478,11 +502,48 @@ public class MainActivity extends Activity {
                         + "\nMilk: " + type
                         + "\nQuantity: " + quantity + " L"
                         + "\nAmount: ₹" + amount
+                        + "\nDelivery Address: " + address
                         + "\nStatus: " + status,
                 15
         );
 
         card.addView(details);
+
+        if (latitude != null && longitude != null) {
+
+            TextView gps = makeText(
+                    "GPS: " + latitude + ", " + longitude,
+                    14
+            );
+            card.addView(gps);
+
+            Button mapButton = makeButton("OPEN LOCATION IN GOOGLE MAPS");
+            card.addView(mapButton);
+
+            double lat = latitude;
+            double lon = longitude;
+
+            mapButton.setOnClickListener(v -> {
+                String mapUrl = "https://www.google.com/maps/search/?api=1&query="
+                        + lat + "," + lon;
+
+                Intent intent = new Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse(mapUrl)
+                );
+
+                try {
+                    startActivity(intent);
+                } catch (Exception e) {
+                    Toast.makeText(this,
+                            "Unable to open map",
+                            Toast.LENGTH_SHORT).show();
+                }
+            });
+
+        } else {
+            card.addView(makeText("GPS location not shared.", 14));
+        }
 
         if (!status.equalsIgnoreCase("Delivered")) {
 
