@@ -25,7 +25,8 @@ public class MainActivity extends Activity {
 EditText customer, phone, litres;  
 EditText ownerEmail, ownerPassword;  
 Spinner milkType;  
-TextView total, selectedDateText, onlineSummary;  
+TextView total, selectedDateText, onlineSummary; 
+TextView pendingOrdersText, totalOrdersText;
 LinearLayout onlineOrderList, manualOrderList;  
 
 FirebaseAuth auth;  
