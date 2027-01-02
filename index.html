@@ -29,7 +29,6 @@
     h1 {
       text-align: center;
       color: #176b36;
-      margin-bottom: 5px;
     }
 
     .subtitle {
@@ -65,12 +64,12 @@
     button {
       width: 100%;
       padding: 15px;
-      margin-top: 20px;
+      margin-top: 16px;
       border: none;
       border-radius: 8px;
       background: #16833c;
       color: white;
-      font-size: 17px;
+      font-size: 16px;
       font-weight: bold;
     }
 
@@ -78,9 +77,9 @@
       background: #888;
     }
 
-    #message {
+    #message, #locationMessage {
       text-align: center;
-      margin-top: 16px;
+      margin-top: 14px;
       font-weight: bold;
       overflow-wrap: anywhere;
     }
@@ -96,6 +95,7 @@
 
 <body>
   <div class="container">
+
     <h1>SK FARMS</h1>
     <div class="subtitle">Sri Krishna Dairy Farms</div>
 
@@ -115,17 +115,27 @@
 
       <label>Select Milk Type</label>
       <select id="milkType" required>
-        < <option value="Cow">Cow Milk - ₹70/L</option>
-<option value="Buffalo">Buffalo Milk - ₹100/L</option>
+        <option value="Cow">Cow Milk - ₹70/L</option>
+        <option value="Buffalo">Buffalo Milk - ₹100/L</option>
       </select>
 
       <label>Quantity (Litres)</label>
       <input id="quantity" type="number"
-        min="0.5" step="0.5"
+        min="0.5" max="100" step="0.5"
         placeholder="Enter quantity" required>
 
       <label>Delivery Date</label>
       <input id="deliveryDate" type="date" required>
+
+      <label>Delivery Address</label>
+      <input id="deliveryAddress" type="text"
+        placeholder="House number, street, village, landmark">
+
+      <button type="button" id="locationButton">
+        USE MY CURRENT GPS LOCATION
+      </button>
+
+      <div id="locationMessage"></div>
 
       <div class="price">
         <div>Cow Milk: ₹70 per litre</div>
@@ -144,9 +154,9 @@
     <footer>
       Thank you for choosing Sri Krishna Dairy Farms!
     </footer>
+
   </div>
 
-  <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
@@ -170,6 +180,11 @@
     const message = document.getElementById("message");
     const submitButton = document.getElementById("submitButton");
     const deliveryDate = document.getElementById("deliveryDate");
+    const deliveryAddress = document.getElementById("deliveryAddress");
+    const locationMessage = document.getElementById("locationMessage");
+
+    let customerLatitude = null;
+    let customerLongitude = null;
 
     function localToday() {
       const now = new Date();
@@ -199,6 +214,51 @@
     milkType.addEventListener("change", calculateTotal);
     quantity.addEventListener("input", calculateTotal);
 
+    document.getElementById("locationButton")
+      .addEventListener("click", function() {
+
+        if (!navigator.geolocation) {
+          locationMessage.style.color = "red";
+          locationMessage.textContent =
+            "GPS location is not supported by this browser.";
+          return;
+        }
+
+        locationMessage.style.color = "#176b36";
+        locationMessage.textContent = "Getting your GPS location...";
+
+        navigator.geolocation.getCurrentPosition(
+          function(position) {
+
+            customerLatitude = position.coords.latitude;
+            customerLongitude = position.coords.longitude;
+
+            locationMessage.style.color = "green";
+            locationMessage.textContent =
+              "GPS location captured successfully!";
+
+          },
+          function(error) {
+
+            locationMessage.style.color = "red";
+
+            if (error.code === error.PERMISSION_DENIED) {
+              locationMessage.textContent =
+                "Location permission denied. Please allow location access.";
+            } else {
+              locationMessage.textContent =
+                "Unable to get location. Please enter your address.";
+            }
+
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 0
+          }
+        );
+      });
+
     document.getElementById("orderForm")
       .addEventListener("submit", async function(event) {
 
@@ -213,17 +273,19 @@
         const type = milkType.value;
         const litres = Number(quantity.value);
         const date = deliveryDate.value;
+        const address = deliveryAddress.value.trim();
 
         if (!name || !/^[0-9]{10}$/.test(phone)) {
           message.style.color = "red";
           message.textContent =
-            "Please enter your name and a valid 10-digit mobile number.";
+            "Enter your name and valid 10-digit mobile number.";
           return;
         }
 
-        if (!Number.isFinite(litres) || litres <= 0) {
+        if (!Number.isFinite(litres) || litres < 0.5 || litres > 100) {
           message.style.color = "red";
-          message.textContent = "Please enter a valid milk quantity.";
+          message.textContent =
+            "Quantity must be between 0.5 and 100 litres.";
           return;
         }
 
@@ -233,43 +295,70 @@
           return;
         }
 
+        if (!address && customerLatitude === null) {
+          message.style.color = "red";
+          message.textContent =
+            "Please enter your delivery address or share your GPS location.";
+          return;
+        }
+
         const amount = calculateTotal();
+
+        const orderData = {
+          customerName: name,
+          phone: phone,
+          milkType: type,
+          quantity: litres,
+          total: amount,
+          deliveryDate: date,
+          deliveryAddress: address || "GPS location shared",
+          status: "Pending",
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+
+        if (customerLatitude !== null &&
+            customerLongitude !== null) {
+          orderData.locationLatitude = customerLatitude;
+          orderData.locationLongitude = customerLongitude;
+        }
 
         submitButton.disabled = true;
         submitButton.textContent = "Submitting...";
         message.textContent = "";
 
         try {
-          await db.collection("orders").add({
-            customerName: name,
-            phone: phone,
-            milkType: type,
-            quantity: litres,
-            total: amount,
-            deliveryDate: date,
-            status: "Pending",
-            createdAt: firebase.firestore.FieldValue.serverTimestamp()
-          });
+
+          await db.collection("orders").add(orderData);
 
           message.style.color = "green";
           message.textContent =
-            "Your order has been submitted successfully!";
+            "Your milk order has been submitted successfully!";
 
           document.getElementById("orderForm").reset();
+
+          customerLatitude = null;
+          customerLongitude = null;
+
           deliveryDate.value = localToday();
+          locationMessage.textContent = "";
           total.textContent = "Total: ₹0";
 
         } catch (error) {
+
           console.error(error);
+
           message.style.color = "red";
           message.textContent =
-            "Order failed. Please try again. " + error.message;
+            "Order failed: " + error.message;
 
         } finally {
+
           submitButton.disabled = false;
           submitButton.textContent = "SUBMIT MILK ORDER";
+
         }
       });
   </script>
+
 </body>
 </html>
