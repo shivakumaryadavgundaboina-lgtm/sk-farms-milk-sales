@@ -181,10 +181,25 @@ public class MainActivity extends Activity {
         navigation.setBackgroundColor(Color.WHITE);
         navigation.setElevation(8);
 
-        Button home = makeButton("HOME");
-        Button orders = makeButton("ORDERS");
-        Button delivery = makeButton("DELIVERY");
-        Button settings = makeButton("SETTINGS");
+        Button home = makeButton("🏠 HOME");
+Button orders = makeButton("📋 ORDERS");
+Button delivery = makeButton("🚚 DELIVERY");
+Button settings = makeButton("⚙ SETTINGS");
+
+home.setTextColor(Color.WHITE);
+orders.setTextColor(Color.WHITE);
+delivery.setTextColor(Color.WHITE);
+settings.setTextColor(Color.WHITE);
+
+home.setTextSize(10);
+orders.setTextSize(10);
+delivery.setTextSize(10);
+settings.setTextSize(10);
+
+home.setBackgroundColor(green);
+orders.setBackgroundColor(green);
+delivery.setBackgroundColor(green);
+settings.setBackgroundColor(green);
 
         navigation.addView(home,
                 new LinearLayout.LayoutParams(0, 60, 1));
